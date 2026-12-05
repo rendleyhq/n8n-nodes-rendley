@@ -344,7 +344,8 @@ async function uploadBytes(
 	}
 
 	const mediaId = randomUUID();
-	const fileHash = xxhash64Hex(new Uint8Array(data));
+	// A Buffer is already a Uint8Array; wrapping it in a new one would copy the whole file.
+	const fileHash = xxhash64Hex(data);
 	const created = (await rendleyRequest(
 		ctx,
 		'POST',
