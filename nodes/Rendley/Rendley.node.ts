@@ -333,18 +333,19 @@ async function uploadBytes(
 			itemIndex,
 		});
 	}
-	if (data.byteLength > MULTIPART_THRESHOLD_BYTES) {
+	if (data.byteLength > SINGLE_UPLOAD_MAX_BYTES) {
 		throw new NodeOperationError(
 			ctx.getNode(),
 			`The file is ${Math.round(data.byteLength / 1024 / 1024)} MB. Files above ${
-				MULTIPART_THRESHOLD_BYTES / 1024 / 1024
-			} MB need Rendley's multipart upload, which this node does not support yet. Host the file on a URL and use Source > URL instead.`,
+				SINGLE_UPLOAD_MAX_BYTES / 1024 / 1024 / 1024
+			} GB can't be uploaded in one request. Host the file on a URL and use Source > URL instead.`,
 			{ itemIndex },
 		);
 	}
 
 	const mediaId = randomUUID();
-	const fileHash = xxhash64Hex(new Uint8Array(data));
+	// A Buffer is already a Uint8Array; wrapping it in a new one would copy the whole file.
+	const fileHash = xxhash64Hex(data);
 	const created = (await rendleyRequest(
 		ctx,
 		'POST',
@@ -391,8 +392,8 @@ async function uploadBytes(
 const DEFAULT_POLL_INTERVAL_SECONDS = 10;
 const MIN_POLL_INTERVAL_SECONDS = 5;
 const DEFAULT_POLL_TIMEOUT_MINUTES = 60;
-/** Rendley switches to a multipart flow above this size; the editor uses the same figure. */
-const MULTIPART_THRESHOLD_BYTES = 50 * 1024 * 1024;
+/** Largest file the storage accepts in a single presigned PUT (5 GiB). */
+const SINGLE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024 * 1024;
 
 /** Reads the per-operation wait ceiling, so long jobs can be given up on. */
 function pollTimeoutMs(ctx: IExecuteFunctions, itemIndex: number): number {

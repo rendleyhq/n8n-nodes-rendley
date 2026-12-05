@@ -4,6 +4,8 @@
 
 - New Social Media resource: Create Post (now or scheduled), Get Accounts, Get Posts and Cancel Post, through the accounts connected in Rendley. The account picker loads per workspace. Schedule For is read in the workflow's timezone.
 - New template: faceless short videos from a Google Sheet, posted through Rendley.
+- Media > Upload from Binary Data takes files up to 5 GB (was 50 MB). Rendley's storage accepts them in one request; n8n holds the file in memory while it uploads.
+- New template: clean up raw recordings from a Google Drive folder. The agent cuts bad takes and filler words, tightens pauses and adds captions; the MP4 is saved to Drive and emailed.
 
 ## 1.0.0
 
