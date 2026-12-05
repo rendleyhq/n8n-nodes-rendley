@@ -1,0 +1,833 @@
+{
+	"name": "Clean up raw recordings from Google Drive: cut bad takes and filler words, add captions and export MP4 with Rendley",
+	"nodes": [
+		{
+			"id": "cr-1",
+			"name": "New recording in Drive",
+			"type": "n8n-nodes-base.googleDriveTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				300
+			],
+			"parameters": {
+				"pollTimes": {
+					"item": [
+						{
+							"mode": "everyMinute"
+						}
+					]
+				},
+				"triggerOn": "specificFolder",
+				"folderToWatch": {
+					"__rl": true,
+					"mode": "list",
+					"value": ""
+				},
+				"event": "fileCreated",
+				"options": {}
+			}
+		},
+		{
+			"id": "cr-2",
+			"name": "Settings",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				220,
+				300
+			],
+			"parameters": {
+				"assignments": {
+					"assignments": [
+						{
+							"id": "s1",
+							"name": "captionStyle",
+							"type": "string",
+							"value": "bold white words, one short line at a time, centred in the lower third, the spoken word highlighted in yellow"
+						},
+						{
+							"id": "s2",
+							"name": "maxPauseSeconds",
+							"type": "number",
+							"value": 0.6
+						},
+						{
+							"id": "s3",
+							"name": "exportResolution",
+							"type": "string",
+							"value": "1080p"
+						},
+						{
+							"id": "s4",
+							"name": "notifyEmail",
+							"type": "string",
+							"value": "you@example.com"
+						},
+						{
+							"id": "s5",
+							"name": "maxWaitMinutes",
+							"type": "number",
+							"value": 45
+						}
+					]
+				},
+				"includeOtherFields": true,
+				"options": {}
+			}
+		},
+		{
+			"id": "cr-3",
+			"name": "Is it a video?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				440,
+				300
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"id": "isVideo",
+							"leftValue": "={{ $json.mimeType }}",
+							"rightValue": "video/",
+							"operator": {
+								"type": "string",
+								"operation": "startsWith"
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "cr-4",
+			"name": "Not a video, skip",
+			"type": "n8n-nodes-base.noOp",
+			"typeVersion": 1,
+			"position": [
+				440,
+				540
+			],
+			"parameters": {}
+		},
+		{
+			"id": "cr-5",
+			"name": "Create Rendley project",
+			"type": "n8n-nodes-rendley.rendley",
+			"typeVersion": 1,
+			"position": [
+				700,
+				300
+			],
+			"parameters": {
+				"resource": "project",
+				"operation": "create",
+				"name": "=Clean-up: {{ $('New recording in Drive').item.json.name }}"
+			},
+			"credentials": {
+				"rendleyApi": {
+					"id": "REPLACE_WITH_CREDENTIAL_ID",
+					"name": "Rendley API"
+				}
+			}
+		},
+		{
+			"id": "cr-6",
+			"name": "Download recording",
+			"type": "n8n-nodes-base.googleDrive",
+			"typeVersion": 3,
+			"position": [
+				920,
+				300
+			],
+			"parameters": {
+				"operation": "download",
+				"fileId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "={{ $('New recording in Drive').item.json.id }}"
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "cr-7",
+			"name": "Upload to Rendley",
+			"type": "n8n-nodes-rendley.rendley",
+			"typeVersion": 1,
+			"position": [
+				1140,
+				300
+			],
+			"parameters": {
+				"resource": "media",
+				"operation": "upload",
+				"projectId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "={{ $('Create Rendley project').item.json.id }}"
+				},
+				"uploadSource": "binary",
+				"binaryPropertyName": "data",
+				"uploadFileName": "={{ $('New recording in Drive').item.json.name }}"
+			},
+			"credentials": {
+				"rendleyApi": {
+					"id": "REPLACE_WITH_CREDENTIAL_ID",
+					"name": "Rendley API"
+				}
+			}
+		},
+		{
+			"id": "cr-8",
+			"name": "Get recording link",
+			"type": "n8n-nodes-rendley.rendley",
+			"typeVersion": 1,
+			"position": [
+				1360,
+				300
+			],
+			"parameters": {
+				"resource": "media",
+				"operation": "getDownloadUrl",
+				"projectId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "={{ $('Create Rendley project').item.json.id }}"
+				},
+				"mediaId": "={{ $json.media_id }}"
+			},
+			"credentials": {
+				"rendleyApi": {
+					"id": "REPLACE_WITH_CREDENTIAL_ID",
+					"name": "Rendley API"
+				}
+			}
+		},
+		{
+			"id": "cr-9",
+			"name": "Clean up and caption",
+			"type": "n8n-nodes-rendley.rendley",
+			"typeVersion": 1,
+			"position": [
+				1640,
+				300
+			],
+			"parameters": {
+				"resource": "agent",
+				"operation": "run",
+				"prompt": "=Clean up this talking-head recording and add captions.\n\n1. Put the attached recording on the timeline if it is not there yet. Transcribe it and wait for the word-level transcript before you edit.\n2. Remove bad takes. When the speaker restarts a sentence, repeats a line or says something like \"let me start again\", keep only the last complete take and cut the earlier attempts together with the restart phrase.\n3. Remove filler words and disfluencies: \"um\", \"uh\", \"er\", \"like\" and \"you know\" used as filler, stutters and repeated words. Never cut a word that carries meaning and never cut mid-word.\n4. Shorten every pause longer than {{ $('Settings').item.json.maxPauseSeconds }} s to about {{ $('Settings').item.json.maxPauseSeconds }} s, so the delivery keeps its rhythm.\n5. Apply every cut as an explicit start/end range in seconds with removeClipSegments, padded inward so cuts land in silence.\n6. Add word-level captions with addSubtitles in this style: {{ $('Settings').item.json.captionStyle }}.\n\nReport the takes removed, the filler words removed, the seconds saved and the new duration.",
+				"projectId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "={{ $('Create Rendley project').item.json.id }}"
+				},
+				"files": {
+					"file": [
+						{
+							"url": "={{ $json.url }}",
+							"name": "={{ $('New recording in Drive').item.json.name }}"
+						}
+					]
+				},
+				"waitForCompletion": false
+			},
+			"credentials": {
+				"rendleyApi": {
+					"id": "REPLACE_WITH_CREDENTIAL_ID",
+					"name": "Rendley API"
+				}
+			}
+		},
+		{
+			"id": "cr-10",
+			"name": "Wait for the agent",
+			"type": "n8n-nodes-base.wait",
+			"typeVersion": 1.1,
+			"position": [
+				1860,
+				300
+			],
+			"parameters": {
+				"amount": 70,
+				"unit": "seconds"
+			},
+			"webhookId": "3f0c1d2e-5b6a-4c7d-8e9f-a0b1c2d3e4f5"
+		},
+		{
+			"id": "cr-11",
+			"name": "Check agent job",
+			"type": "n8n-nodes-rendley.rendley",
+			"typeVersion": 1,
+			"position": [
+				2080,
+				300
+			],
+			"parameters": {
+				"resource": "agent",
+				"operation": "getJob",
+				"agentJobId": "={{ $('Clean up and caption').item.json.job_id }}"
+			},
+			"credentials": {
+				"rendleyApi": {
+					"id": "REPLACE_WITH_CREDENTIAL_ID",
+					"name": "Rendley API"
+				}
+			}
+		},
+		{
+			"id": "cr-12",
+			"name": "Agent finished?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [
+				2300,
+				300
+			],
+			"parameters": {
+				"rules": {
+					"values": [
+						{
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict",
+									"version": 2
+								},
+								"conditions": [
+									{
+										"id": "Done",
+										"leftValue": "={{ $json.status }}",
+										"rightValue": "completed",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										}
+									}
+								],
+								"combinator": "and"
+							},
+							"renameOutput": true,
+							"outputKey": "Done"
+						},
+						{
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict",
+									"version": 2
+								},
+								"conditions": [
+									{
+										"id": "Failed",
+										"leftValue": "={{ $json.status }}",
+										"rightValue": "^(failed|canceled|cancelled|waiting_input)$",
+										"operator": {
+											"type": "string",
+											"operation": "regex"
+										}
+									}
+								],
+								"combinator": "and"
+							},
+							"renameOutput": true,
+							"outputKey": "Failed"
+						}
+					]
+				},
+				"options": {
+					"fallbackOutput": "extra",
+					"renameFallbackOutput": "Still working"
+				}
+			}
+		},
+		{
+			"id": "cr-13",
+			"name": "Keep waiting?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				2300,
+				540
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"id": "keepWaiting",
+							"leftValue": "={{ (Date.now() - $json.created_at) / 60000 < $('Settings').item.json.maxWaitMinutes }}",
+							"rightValue": "",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "cr-14",
+			"name": "Cancel agent job",
+			"type": "n8n-nodes-rendley.rendley",
+			"typeVersion": 1,
+			"position": [
+				2640,
+				660
+			],
+			"parameters": {
+				"resource": "agent",
+				"operation": "cancelJob",
+				"agentJobId": "={{ $('Clean up and caption').item.json.job_id }}"
+			},
+			"credentials": {
+				"rendleyApi": {
+					"id": "REPLACE_WITH_CREDENTIAL_ID",
+					"name": "Rendley API"
+				}
+			}
+		},
+		{
+			"id": "cr-15",
+			"name": "Export MP4",
+			"type": "n8n-nodes-rendley.rendley",
+			"typeVersion": 1,
+			"position": [
+				2640,
+				300
+			],
+			"parameters": {
+				"resource": "export",
+				"operation": "render",
+				"projectId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "={{ $json.project_id }}"
+				},
+				"settings": {
+					"target_resolution": "={{ $('Settings').item.json.exportResolution }}",
+					"quality": "high"
+				},
+				"waitForCompletion": true,
+				"pollInterval": 15,
+				"pollTimeout": 30
+			},
+			"credentials": {
+				"rendleyApi": {
+					"id": "REPLACE_WITH_CREDENTIAL_ID",
+					"name": "Rendley API"
+				}
+			}
+		},
+		{
+			"id": "cr-16",
+			"name": "Download MP4",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				2860,
+				300
+			],
+			"parameters": {
+				"url": "={{ $json.url }}",
+				"options": {
+					"response": {
+						"response": {
+							"responseFormat": "file"
+						}
+					}
+				}
+			}
+		},
+		{
+			"id": "cr-17",
+			"name": "Save to Edited folder",
+			"type": "n8n-nodes-base.googleDrive",
+			"typeVersion": 3,
+			"position": [
+				3080,
+				300
+			],
+			"parameters": {
+				"name": "={{ $('New recording in Drive').item.json.name.replace(/\\.[^.]+$/, '') }} (clean).mp4",
+				"driveId": {
+					"__rl": true,
+					"mode": "list",
+					"value": "My Drive"
+				},
+				"folderId": {
+					"__rl": true,
+					"mode": "list",
+					"value": ""
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "cr-18",
+			"name": "Email me the result",
+			"type": "n8n-nodes-base.gmail",
+			"typeVersion": 2.1,
+			"position": [
+				3300,
+				300
+			],
+			"parameters": {
+				"sendTo": "={{ $('Settings').item.json.notifyEmail }}",
+				"subject": "=Edited: {{ $('New recording in Drive').item.json.name }}",
+				"message": "=<p>Your recording <b>{{ $('New recording in Drive').item.json.name }}</b> is cleaned up and captioned.</p><p><a href=\"{{ $json.webViewLink }}\">Open the edited MP4 in Google Drive</a><br><a href=\"https://app.rendley.com/editor/{{ $('Check agent job').item.json.project_id }}\">Fine-tune it in the Rendley editor</a></p><p><b>What the agent did:</b><br>{{ $('Check agent job').item.json.last_message }}</p>",
+				"options": {
+					"appendAttribution": false
+				}
+			},
+			"webhookId": "6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d"
+		},
+		{
+			"id": "cr-19",
+			"name": "Email me the failure",
+			"type": "n8n-nodes-base.gmail",
+			"typeVersion": 2.1,
+			"position": [
+				2860,
+				660
+			],
+			"parameters": {
+				"sendTo": "={{ $('Settings').item.json.notifyEmail }}",
+				"subject": "=Could not clean up: {{ $('New recording in Drive').item.json.name }}",
+				"message": "=<p>Rendley could not finish <b>{{ $('New recording in Drive').item.json.name }}</b>.</p><p><b>Status:</b> {{ $('Check agent job').item.json.status }}<br><b>Agent said:</b> {{ $('Check agent job').item.json.last_message || $('Check agent job').item.json.error || 'no message' }}</p><p><a href=\"https://app.rendley.com/editor/{{ $('Create Rendley project').item.json.id }}\">Open the project in the Rendley editor</a></p>",
+				"options": {
+					"appendAttribution": false
+				}
+			},
+			"webhookId": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a"
+		},
+		{
+			"id": "cr-20",
+			"name": "About this workflow",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				-760,
+				120
+			],
+			"parameters": {
+				"width": 660,
+				"height": 920,
+				"color": 1,
+				"content": "## Clean up raw recordings: cut bad takes and filler words, add captions, export the MP4\n\n**Who it's for:** creators, coaches and marketing teams who record talking-head videos, podcasts clips or course lessons and don't want to edit them by hand.\n\n**What it does:** drop a raw recording into a Google Drive folder. The **Rendley AI video agent** transcribes it, cuts the bad takes (false starts, repeated lines, \"let me start again\"), removes filler words like \"um\" and \"uh\", tightens long pauses and adds word-level captions. Rendley exports an MP4, the workflow saves it to your **Edited** folder and emails you the link, with a link to the Rendley editor if you want to tweak anything.\n\n**Set up (5 minutes)**\n1. Create two Google Drive folders, for example **Raw** and **Edited**.\n2. **New recording in Drive**: connect Google Drive and pick the **Raw** folder.\n3. **Save to Edited folder**: pick the **Edited** folder.\n4. **Rendley** nodes: add your Rendley API key (create one at app.rendley.com/settings).\n5. **Email me...** nodes: connect Gmail. Put your address in **Settings > notifyEmail**.\n6. Change the caption look in **Settings > captionStyle**, then publish the workflow.\n\n**Requirements:** Rendley node 1.2.0 or newer, a Rendley plan with credits, Google Drive and Gmail. Recordings up to a few hundred MB work on most n8n instances; n8n holds the file in memory while it uploads.\n\n**Cost:** each run uses Rendley credits for the transcript, the agent's edit and the export, so longer recordings cost more. Check your balance at app.rendley.com before a big batch.\n\n**Tested:** a 34 s take with a false start, a repeated line and seven fillers came back as an 18 s captioned MP4 with all of them removed."
+			}
+		},
+		{
+			"id": "cr-21",
+			"name": "Step 1",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				-60,
+				120
+			],
+			"parameters": {
+				"width": 640,
+				"height": 580,
+				"color": 7,
+				"content": "### 1. Watch the Raw folder\nEvery minute n8n checks the folder for new files. Anything that isn't a video is skipped."
+			}
+		},
+		{
+			"id": "cr-22",
+			"name": "Step 2",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				640,
+				120
+			],
+			"parameters": {
+				"width": 880,
+				"height": 580,
+				"color": 7,
+				"content": "### 2. Hand the recording to Rendley\nA new Rendley project per recording. The file goes from Drive straight into the project; it is never made public."
+			}
+		},
+		{
+			"id": "cr-23",
+			"name": "Step 3",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				1580,
+				120
+			],
+			"parameters": {
+				"width": 920,
+				"height": 580,
+				"color": 7,
+				"content": "### 3. Edit with the Rendley agent\nOne prompt: cut bad takes, remove filler words, tighten pauses, add captions. The loop checks the job every 70 s; n8n parks waits that long, so they don't hold up your instance. After **maxWaitMinutes** the job is canceled."
+			}
+		},
+		{
+			"id": "cr-24",
+			"name": "Step 4",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				2560,
+				120
+			],
+			"parameters": {
+				"width": 940,
+				"height": 340,
+				"color": 7,
+				"content": "### 4. Export and deliver\nRendley exports the MP4, n8n saves it next to your raw files and emails you the links."
+			}
+		},
+		{
+			"id": "cr-25",
+			"name": "If something goes wrong",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				2560,
+				500
+			],
+			"parameters": {
+				"width": 940,
+				"height": 340,
+				"color": 3,
+				"content": "### If something goes wrong\nA failed or canceled job sends you an email with the agent's reason and a link to the project, so you can finish it in the Rendley editor."
+			}
+		}
+	],
+	"connections": {
+		"New recording in Drive": {
+			"main": [
+				[
+					{
+						"node": "Settings",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Settings": {
+			"main": [
+				[
+					{
+						"node": "Is it a video?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Is it a video?": {
+			"main": [
+				[
+					{
+						"node": "Create Rendley project",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Not a video, skip",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Create Rendley project": {
+			"main": [
+				[
+					{
+						"node": "Download recording",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Download recording": {
+			"main": [
+				[
+					{
+						"node": "Upload to Rendley",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Upload to Rendley": {
+			"main": [
+				[
+					{
+						"node": "Get recording link",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Get recording link": {
+			"main": [
+				[
+					{
+						"node": "Clean up and caption",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Clean up and caption": {
+			"main": [
+				[
+					{
+						"node": "Wait for the agent",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Wait for the agent": {
+			"main": [
+				[
+					{
+						"node": "Check agent job",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Check agent job": {
+			"main": [
+				[
+					{
+						"node": "Agent finished?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Agent finished?": {
+			"main": [
+				[
+					{
+						"node": "Export MP4",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Email me the failure",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Keep waiting?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Keep waiting?": {
+			"main": [
+				[
+					{
+						"node": "Wait for the agent",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Cancel agent job",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Export MP4": {
+			"main": [
+				[
+					{
+						"node": "Download MP4",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Download MP4": {
+			"main": [
+				[
+					{
+						"node": "Save to Edited folder",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Save to Edited folder": {
+			"main": [
+				[
+					{
+						"node": "Email me the result",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Cancel agent job": {
+			"main": [
+				[
+					{
+						"node": "Email me the failure",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	},
+	"settings": {
+		"executionOrder": "v1"
+	},
+	"pinData": {},
+	"tags": []
+}

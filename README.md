@@ -122,7 +122,8 @@ price. **Get Job** reads any Rendley job by ID.
 ### Media
 
 - **Upload** puts a file into a project. **Source** is either **Binary Data** (a file from
-  an earlier node such as Google Drive or an email attachment, up to 50 MB) or a public
+  an earlier node such as Google Drive or an email attachment, up to 5 GB; n8n holds the
+  whole file in memory while it uploads) or a public
   **URL**, which Rendley fetches server-side with no size limit through n8n. Returns
   `media_id` and `file_hash`, both usable as the file reference of AI operations.
 - **Get Download URL** resolves a media ID or file hash to a fresh signed URL.

@@ -9,6 +9,7 @@ own values.
 
 | File | Trigger | What it does | Rendley operations |
 | --- | --- | --- | --- |
+| [`n8n-clean-up-recording.json`](n8n-clean-up-recording.json) | Google Drive (new file in a folder) | Raw recording in, finished video out: the agent cuts bad takes and filler words, tightens pauses and adds captions; the MP4 goes to an Edited folder and you get an email with the links | Project, Media (Upload, Get Download URL), Agent (Run, Get Job, Cancel Job), Export. Needs node 1.2.0 or newer |
 | [`n8n-ai-video-agent.json`](n8n-ai-video-agent.json) | Manual | AI Video Agent with **Export Video After Edit**, the whole flow in one node | Agent |
 | [`n8n-long-form-to-shorts.json`](n8n-long-form-to-shorts.json) | Webhook (video URL) | Transcribe, pick a moment, cut, reframe 9:16, add captions, export, copy to Drive | Agent |
 | [`n8n-remove-filler-words.json`](n8n-remove-filler-words.json) | Webhook (video URL) | Remove fillers and trim silences, export, copy to Drive | Agent |
